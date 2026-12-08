@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="lv">
+<head>
+  <meta charset="utf-8" />
+  <title>Meklēt Vārdu</title>
+  <style>
+    body { font-family: sans-serif; max-width: 400px; margin: 3rem auto; }
+    label { display: block; margin-top: 1rem; }
+    input { width: 100%; padding: 0.5rem; box-sizing: border-box; }
+    button { margin-top: 1.5rem; padding: 0.5rem 1rem; }
+    #result { margin-top: 1rem; font-size: 1.2rem; }
+  </style>
+</head>
+<body>
+  <h1>Meklēt Vārdu pēc rindas</h1>
+  <form id="lookup-form">
+    <label>
+      Rindas numurs
+      <input type="number" name="row" min="1" step="1" required />
+    </label>
+    <button type="submit">Meklēt</button>
+  </form>
+  <p id="result"></p>
+
+  <script>
+    const form = document.getElementById("lookup-form");
+    const result = document.getElementById("result");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      result.textContent = "Meklē...";
+
+      const row = new FormData(form).get("row");
+      try {
+        const res = await fetch("/api/vards?row=" + encodeURIComponent(row));
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Nezināma kļūda");
+        result.textContent = data.vards === null
+          ? "Rindā " + data.row + " nav vārda."
+          : "Vārds: " + data.vards;
+      } catch (err) {
+        result.textContent = "Kļūda: " + err.message;
+      }
+    });
+  </script>
+</body>
+</html>

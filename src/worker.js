@@ -128,6 +128,41 @@ async function handleWrite(request, env) {
   });
 }
 
+async function handleVards(request, env) {
+  const url = new URL(request.url);
+  const row = parseInt(url.searchParams.get("row"), 10);
+  if (!Number.isInteger(row) || row < 1) {
+    return new Response(JSON.stringify({ error: "row must be a positive integer" }), {
+      status: 400,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  const accessToken = await getAccessToken(env);
+  const sheetTitle = await getFirstSheetTitle(env.SPREADSHEET_ID, accessToken);
+
+  const range = encodeURIComponent(`${sheetTitle}!A${row}`);
+  const res = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${env.SPREADSHEET_ID}/values/${range}`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+
+  if (!res.ok) {
+    const text = await res.text();
+    return new Response(JSON.stringify({ error: `Sheets read failed: ${text}` }), {
+      status: 502,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  const data = await res.json();
+  const vards = data.values?.[0]?.[0] ?? null;
+
+  return new Response(JSON.stringify({ row, vards }), {
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -135,6 +170,17 @@ export default {
     if (url.pathname === "/api/write" && request.method === "POST") {
       try {
         return await handleWrite(request, env);
+      } catch (err) {
+        return new Response(JSON.stringify({ error: String(err) }), {
+          status: 500,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+    }
+
+    if (url.pathname === "/api/vards" && request.method === "GET") {
+      try {
+        return await handleVards(request, env);
       } catch (err) {
         return new Response(JSON.stringify({ error: String(err) }), {
           status: 500,
