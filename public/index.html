@@ -22,6 +22,10 @@
       Uzvārds
       <input type="text" name="surname" required />
     </label>
+    <label>
+      Foto (nav obligāts, JPEG/PNG/GIF, līdz 5 MB)
+      <input type="file" name="photo" accept="image/jpeg,image/png,image/gif" />
+    </label>
     <button type="submit">Iesniegt</button>
   </form>
   <p id="status"></p>
@@ -38,11 +42,7 @@
       try {
         const res = await fetch("/api/write", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name: formData.get("name"),
-            surname: formData.get("surname"),
-          }),
+          body: formData,
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Nezināma kļūda");

@@ -6,6 +6,9 @@
     "directory": "./public",
     "binding": "ASSETS"
   },
+  "r2_buckets": [
+    { "binding": "IMAGES", "bucket_name": "ebsaule-images" }
+  ],
   "vars": {
     "SPREADSHEET_ID": "1dg4N0TtsYMVD0zdOVNyt81O0VBo8aZ2iePG8VXOBoNU"
   }

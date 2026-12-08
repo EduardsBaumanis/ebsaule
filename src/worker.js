@@ -79,53 +79,111 @@ async function getFirstSheetTitle(spreadsheetId, accessToken) {
   return data.sheets[0].properties.title;
 }
 
+const IMAGE_TYPES = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/gif": "gif",
+};
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const IMAGE_KEY_RE = /^[0-9a-f-]{36}\.(jpg|png|gif)$/;
+
+function jsonResponse(obj, status = 200) {
+  return new Response(JSON.stringify(obj), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+async function readWriteBody(request) {
+  const contentType = request.headers.get("Content-Type") || "";
+  if (contentType.includes("multipart/form-data")) {
+    const form = await request.formData();
+    const photo = form.get("photo");
+    return {
+      name: form.get("name"),
+      surname: form.get("surname"),
+      photo: photo && typeof photo !== "string" && photo.size > 0 ? photo : null,
+    };
+  }
+  const body = await request.json();
+  return { name: body.name, surname: body.surname, photo: null };
+}
+
 async function handleWrite(request, env) {
   let body;
   try {
-    body = await request.json();
+    body = await readWriteBody(request);
   } catch {
-    return new Response(JSON.stringify({ error: "Invalid JSON body" }), {
-      status: 400,
-      headers: { "Content-Type": "application/json" },
-    });
+    return jsonResponse({ error: "Invalid request body" }, 400);
   }
 
   const name = (body.name || "").trim();
   const surname = (body.surname || "").trim();
   if (!name || !surname) {
-    return new Response(JSON.stringify({ error: "name and surname are required" }), {
-      status: 400,
-      headers: { "Content-Type": "application/json" },
-    });
+    return jsonResponse({ error: "name and surname are required" }, 400);
   }
 
-  const accessToken = await getAccessToken(env);
-  const sheetTitle = await getFirstSheetTitle(env.SPREADSHEET_ID, accessToken);
-
-  const range = encodeURIComponent(`${sheetTitle}!A:B`);
-  const appendRes = await fetch(
-    `https://sheets.googleapis.com/v4/spreadsheets/${env.SPREADSHEET_ID}/values/${range}:append?valueInputOption=USER_ENTERED`,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ values: [[name, surname]] }),
+  let imageKey = null;
+  let imageCell = "";
+  if (body.photo) {
+    const ext = IMAGE_TYPES[body.photo.type];
+    if (!ext) {
+      return jsonResponse({ error: "Photo must be JPEG, PNG or GIF" }, 400);
     }
-  );
-
-  if (!appendRes.ok) {
-    const text = await appendRes.text();
-    return new Response(JSON.stringify({ error: `Sheets append failed: ${text}` }), {
-      status: 502,
-      headers: { "Content-Type": "application/json" },
+    if (body.photo.size > MAX_IMAGE_BYTES) {
+      return jsonResponse({ error: "Photo must be 5 MB or smaller" }, 400);
+    }
+    imageKey = `${crypto.randomUUID()}.${ext}`;
+    await env.IMAGES.put(imageKey, body.photo.stream(), {
+      httpMetadata: { contentType: body.photo.type },
     });
+    const imageUrl = `${new URL(request.url).origin}/img/${imageKey}`;
+    imageCell = `=IMAGE("${imageUrl}")`;
   }
 
-  return new Response(JSON.stringify({ ok: true }), {
-    headers: { "Content-Type": "application/json" },
-  });
+  try {
+    const accessToken = await getAccessToken(env);
+    const sheetTitle = await getFirstSheetTitle(env.SPREADSHEET_ID, accessToken);
+
+    const range = encodeURIComponent(`${sheetTitle}!A:C`);
+    const appendRes = await fetch(
+      `https://sheets.googleapis.com/v4/spreadsheets/${env.SPREADSHEET_ID}/values/${range}:append?valueInputOption=USER_ENTERED`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ values: [[name, surname, imageCell]] }),
+      }
+    );
+
+    if (!appendRes.ok) {
+      const text = await appendRes.text();
+      if (imageKey) await env.IMAGES.delete(imageKey);
+      return jsonResponse({ error: `Sheets append failed: ${text}` }, 502);
+    }
+  } catch (err) {
+    if (imageKey) await env.IMAGES.delete(imageKey);
+    throw err;
+  }
+
+  return jsonResponse({ ok: true });
+}
+
+async function handleImage(key, env) {
+  if (!IMAGE_KEY_RE.test(key)) {
+    return new Response("Not found", { status: 404 });
+  }
+  const object = await env.IMAGES.get(key);
+  if (!object) {
+    return new Response("Not found", { status: 404 });
+  }
+  const headers = new Headers();
+  object.writeHttpMetadata(headers);
+  headers.set("ETag", object.httpEtag);
+  headers.set("Cache-Control", "public, max-age=31536000, immutable");
+  return new Response(object.body, { headers });
 }
 
 async function handleVards(request, env) {
@@ -187,6 +245,10 @@ export default {
           headers: { "Content-Type": "application/json" },
         });
       }
+    }
+
+    if (url.pathname.startsWith("/img/") && request.method === "GET") {
+      return handleImage(url.pathname.slice("/img/".length), env);
     }
 
     return env.ASSETS.fetch(request);
