@@ -8,6 +8,7 @@ function base64url(bytes) {
 
 function pemToArrayBuffer(pem) {
   const b64 = pem
+    .replace(/\\n/g, "\n")
     .replace(/-----BEGIN PRIVATE KEY-----/, "")
     .replace(/-----END PRIVATE KEY-----/, "")
     .replace(/\s/g, "");
