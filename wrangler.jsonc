@@ -1,0 +1,12 @@
+{
+  "name": "ebsaule",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-03",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "vars": {
+    "SPREADSHEET_ID": "1dg4N0TtsYMVD0zdOVNyt81O0VBo8aZ2iePG8VXOBoNU"
+  }
+}

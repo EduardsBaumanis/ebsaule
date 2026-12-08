@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="lv">
+<head>
+  <meta charset="utf-8" />
+  <title>Saule dati</title>
+  <style>
+    body { font-family: sans-serif; max-width: 400px; margin: 3rem auto; }
+    label { display: block; margin-top: 1rem; }
+    input { width: 100%; padding: 0.5rem; box-sizing: border-box; }
+    button { margin-top: 1.5rem; padding: 0.5rem 1rem; }
+    #status { margin-top: 1rem; }
+  </style>
+</head>
+<body>
+  <h1>Pievienot ierakstu</h1>
+  <form id="entry-form">
+    <label>
+      Vārds
+      <input type="text" name="name" required />
+    </label>
+    <label>
+      Uzvārds
+      <input type="text" name="surname" required />
+    </label>
+    <button type="submit">Iesniegt</button>
+  </form>
+  <p id="status"></p>
+
+  <script>
+    const form = document.getElementById("entry-form");
+    const status = document.getElementById("status");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      status.textContent = "Saglabā...";
+
+      const formData = new FormData(form);
+      try {
+        const res = await fetch("/api/write", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: formData.get("name"),
+            surname: formData.get("surname"),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Nezināma kļūda");
+        status.textContent = "Saglabāts!";
+        form.reset();
+      } catch (err) {
+        status.textContent = "Kļūda: " + err.message;
+      }
+    });
+  </script>
+</body>
+</html>
